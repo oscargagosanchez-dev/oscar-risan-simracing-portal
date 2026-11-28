@@ -11,7 +11,7 @@ use windows_sys::Win32::{
 };
 
 pub const CONTRACT_VERSION: &str = "0.1";
-pub const CORE_VERSION: &str = "0.1.4";
+pub const CORE_VERSION: &str = "0.1.5";
 pub const SOURCE_NAME: &str = "LMU_Data";
 pub const SOURCE_BRIDGE: &str = "risan-lmu-data-bridge-core";
 pub const FRESHNESS_TARGET_MS: u64 = 500;
@@ -104,6 +104,8 @@ pub struct BridgeSnapshot {
     pub session_timestamp_s: f64,
     pub emitted_unix_ms: u128,
     pub freshness_ms: u64,
+    pub source_clock_age_ms: u64,
+    pub telemetry_stale: bool,
 
     pub car_id: i32,
     pub driver_name: String,
@@ -246,6 +248,9 @@ struct State {
 
     last_session: Option<i32>,
     last_session_timestamp_s: Option<f64>,
+    clock_advanced_at: Option<Instant>,
+    telemetry_stale: bool,
+    finish_emitted: bool,
     last_place: u8,
     last_class_position: Option<u8>,
     last_finish: i8,
@@ -298,11 +303,18 @@ impl LmuDataBridgeCore {
         self.st.scoring_idx = player_scoring_index(&self.map, self.st.scoring_idx);
 
         if !has_player || t_idx >= MAX_VEHICLES || active == 0 {
-            flush_incident(&mut self.st, &mut events, 0.0, None);
+            self.st.pending_position = None;
+            self.st.incident = None;
+            self.st.clock_advanced_at = None;
+            self.st.telemetry_stale = true;
             return PollResult { active: false, snapshot: None, events };
         }
 
         let Some(s_idx) = self.st.scoring_idx else {
+            self.st.pending_position = None;
+            self.st.incident = None;
+            self.st.clock_advanced_at = None;
+            self.st.telemetry_stale = true;
             return PollResult { active: false, snapshot: None, events };
         };
 
@@ -403,6 +415,31 @@ impl LmuDataBridgeCore {
             self.st.last_session = Some(session);
             self.st.last_session_timestamp_s = Some(session_ts);
         }
+
+        // Source clock progress is distinct from producer/receiver latency.
+        let now = Instant::now();
+        let boundary = session_changed || time_rewound || lap_rewound;
+        let progressed = session_ts.is_finite() && prev_session_ts.map(|t| session_ts > t + 0.0001).unwrap_or(false);
+        if boundary || progressed || self.st.clock_advanced_at.is_none() {
+            self.st.clock_advanced_at = Some(now);
+        }
+        let source_clock_age_ms = self.st.clock_advanced_at.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
+        let stale = !session_ts.is_finite() || source_clock_age_ms >= 500;
+        if stale != self.st.telemetry_stale {
+            push_event(&mut events, if stale { "TELEMETRY_STALE" } else { "TELEMETRY_RESUMED" },
+                false, 0, 100, format!("source-clock:{}:{}", session, unix_ms()),
+                format!("source_clock_age_ms={} | stale={}", source_clock_age_ms, stale), base_ctx.clone());
+            self.st.pending_position = None;
+            self.st.incident = None;
+            self.st.battle_since = None;
+            self.st.battle_active = false;
+            self.st.offtrack_since = None;
+            self.st.spin_since = None;
+            self.st.offtrack_active = false;
+            self.st.spin_active = false;
+            self.st.position_highlight_guard_until = Some(now + POST_SESSION_POSITION_GUARD);
+        }
+        self.st.telemetry_stale = stale;
 
         // Common state event: driver change, intentionally independent of AutoClips highlight logic.
         if let (Some(prev_car), Some(prev_driver)) = (self.st.last_car_id, self.st.last_driver_name.as_ref()) {
@@ -711,12 +748,19 @@ impl LmuDataBridgeCore {
             }
         }
 
-        if finish == 1 && self.st.last_finish != 1 {
+        if finish == 1 && self.st.last_finish != 1 && !self.st.finish_emitted && !stale && !boundary && prev_session.is_some() {
+            let (finish_kind, eligible, priority) = match session {
+                1..=4 => ("PRACTICE_FINISH", false, 20),
+                5..=8 => ("QUALIFY_FINISH", false, if class_position == Some(1) { 85 } else { 35 }),
+                10..=13 => ("RACE_FINISH", true, if class_position == Some(1) { 100 } else if class_position.map(|p| p <= 3).unwrap_or(false) { 90 } else { 65 }),
+                _ => ("SESSION_FINISH", false, 20),
+            };
+            self.st.finish_emitted = true;
             push_event(
                 &mut events,
-                "RACE_FINISH",
-                true,
-                90,
+                finish_kind,
+                eligible,
+                priority,
                 100,
                 format!("finish:{}:{}", car_id, lap),
                 format!("Final P{} | session={}", place, session),
@@ -826,6 +870,15 @@ impl LmuDataBridgeCore {
         self.st.last_ahead = current_ahead;
         self.st.last_behind = current_behind;
 
+        if stale || boundary {
+            for event in &mut events {
+                event.highlight_eligible = false;
+            }
+            self.st.pending_position = None;
+            self.st.incident = None;
+            self.st.battle_since = None;
+            self.st.battle_active = false;
+        }
         PollResult {
             active: true,
             snapshot: Some(BridgeSnapshot {
@@ -835,7 +888,9 @@ impl LmuDataBridgeCore {
                 session,
                 session_timestamp_s: session_ts,
                 emitted_unix_ms: unix_ms(),
-                freshness_ms: 0,
+                freshness_ms: source_clock_age_ms,
+                source_clock_age_ms,
+                telemetry_stale: stale,
                 car_id,
                 driver_name,
                 vehicle_class,
