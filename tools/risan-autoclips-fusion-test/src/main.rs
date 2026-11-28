@@ -1,0 +1,43 @@
+use std::{io::{self, Read, Write}, net::{Ipv4Addr, TcpListener, TcpStream, SocketAddr}, time::{Duration, Instant}};
+const PAGE:&str=include_str!("index.html");
+const WORKLET:&str=include_str!("voice.js");
+fn prompt(s:&str)->String{print!("{}",s);io::stdout().flush().unwrap();let mut v=String::new();io::stdin().read_line(&mut v).unwrap();v.trim().to_string()}
+fn response(s:&mut TcpStream,status:&str,typ:&str,body:&[u8]){let _=write!(s,"HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n",status,typ,body.len());let _=s.write_all(body);}
+fn fetch_lan(ip:Ipv4Addr,code:&str)->Result<Vec<u8>,String>{
+ let addr=SocketAddr::from((ip,8797));let mut s=TcpStream::connect_timeout(&addr,Duration::from_millis(700)).map_err(|e|e.to_string())?;
+ s.set_read_timeout(Some(Duration::from_millis(1000))).map_err(|e|e.to_string())?;
+ s.set_write_timeout(Some(Duration::from_millis(700))).map_err(|e|e.to_string())?;
+ write!(s,"GET /api/status HTTP/1.1\r\nHost: {}:8797\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",ip,code).map_err(|e|e.to_string())?;
+ let mut data=Vec::new();let mut buf=[0u8;8192];let started=Instant::now();
+ loop{if started.elapsed()>Duration::from_secs(2)||data.len()>512000{return Err("Respuesta demasiado larga o lenta".into())}match s.read(&mut buf){Ok(0)=>break,Ok(n)=>data.extend_from_slice(&buf[..n]),Err(e)=>return Err(e.to_string())}}
+ let pos=data.windows(4).position(|w|w==b"\r\n\r\n").ok_or("HTTP invalido")?;
+ let header=std::str::from_utf8(&data[..pos]).map_err(|e|e.to_string())?;
+ if !header.starts_with("HTTP/1.1 200 "){return Err("LAN no autorizada o no disponible".into())}
+ let body=data[pos+4..].to_vec();let _:serde_json::Value=serde_json::from_slice(&body).map_err(|e|e.to_string())?;Ok(body)
+}
+fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
+ let _=s.set_read_timeout(Some(Duration::from_millis(700)));let _=s.set_write_timeout(Some(Duration::from_millis(1000)));
+ let mut req=Vec::new();let mut buf=[0u8;1024];let started=Instant::now();
+ while req.len()<8192&&started.elapsed()<Duration::from_secs(2){match s.read(&mut buf){Ok(0)|Err(_)=>return,Ok(n)=>{req.extend_from_slice(&buf[..n]);if req.windows(4).any(|w|w==b"\r\n\r\n"){break}}}}
+ let Ok(req)=std::str::from_utf8(&req) else{return};
+ if !req.contains("\r\n\r\n"){return}
+ let host=req.lines().skip(1).find_map(|l|l.split_once(':').filter(|(k,_)|k.eq_ignore_ascii_case("host")).map(|(_,v)|v.trim()));
+ if host!=Some("127.0.0.1:8798"){response(&mut s,"403 Forbidden","text/plain",b"Invalid host");return}
+ match req.lines().next().unwrap_or("").split_whitespace().collect::<Vec<_>>().as_slice(){
+ ["GET","/","HTTP/1.1"]=>response(&mut s,"200 OK","text/html; charset=utf-8",PAGE.as_bytes()),
+ ["GET","/voice.js","HTTP/1.1"]=>response(&mut s,"200 OK","application/javascript",WORKLET.as_bytes()),
+ ["GET","/api/status","HTTP/1.1"]=>{
+ if req.lines().any(|l|l.eq_ignore_ascii_case("Sec-Fetch-Site: cross-site")){response(&mut s,"403 Forbidden","text/plain",b"Cross site denied");return}
+ match fetch_lan(ip,code){Ok(body)=>response(&mut s,"200 OK","application/json",&body),Err(e)=>{let b=serde_json::json!({"error":e}).to_string();response(&mut s,"503 Service Unavailable","application/json",b.as_bytes())}}
+ },_=>response(&mut s,"404 Not Found","text/plain",b"No encontrado")
+ }
+}
+fn main(){
+ println!("RISAN AUTOCLIPS FUSION TEST v0.1 | simulacion, no crea clips");
+ let ip:Ipv4Addr=match prompt("IP LAN del PC gaming: ").parse(){Ok(i)=>i,Err(_)=>{let _=prompt("IP invalida. Enter para cerrar");return}};
+ if !ip.is_private(){let _=prompt("Solo IP privada. Enter para cerrar");return}
+ let code=prompt("Codigo temporal del LAN Test gaming: ");if code.len()<8||code.len()>64||!code.bytes().all(|b|b.is_ascii_alphanumeric()){let _=prompt("Codigo invalido. Enter para cerrar");return}
+ let listener=match TcpListener::bind(("127.0.0.1",8798)){Ok(l)=>l,Err(e)=>{println!("{}",e);let _=prompt("Enter para cerrar");return}};
+ println!("Abre http://127.0.0.1:8798/ en Chrome o Edge de este PC. Ctrl+C para cerrar.");
+ for incoming in listener.incoming(){if let Ok(s)=incoming{serve(s,ip,&code)}}
+}

@@ -1,0 +1,16 @@
+{
+  "nombre": "Risan AutoClips Fusion Test",
+  "version": "0.1.0",
+  "estado": "simulacion local",
+  "dependencias": [
+    "LAN Test v0.1",
+    "AudioWorklet v3"
+  ],
+  "tareas_pendientes": [
+    "Validación micrófono y fusión en ambos PCs",
+    "Integración web pública HTTPS",
+    "Clips Twitch"
+  ],
+  "local": true,
+  "creditos": false
+}
