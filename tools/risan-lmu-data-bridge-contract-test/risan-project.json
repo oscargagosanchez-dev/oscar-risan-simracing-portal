@@ -1,12 +1,11 @@
 {
   "nombre": "Risan LMU Data Bridge Contract Test",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "contrato": "Risan LMU Data Bridge v0.1",
   "estado": "validacion",
-  "ultimo_cambio": "Finales de sesión diferenciados y antigüedad del reloj de origen.",
+  "ultimo_cambio": "Reidentificación de piloto dentro de filas activas; diagnóstico de scoring congelado.",
   "bugs_abiertos": [
-    "Validar reloj detenido y recuperación en LMU.",
-    "Validar finales de práctica, clasificación y carrera.",
+    "Confirmar recuperación de scoring en LMU.",
     "Conexión LAN y combinación voz/telemetría pendientes."
   ],
   "bugs_corregidos": [
@@ -17,14 +16,14 @@
     "Un adelantamiento/perdida pendiente podia confirmarse despues de entrar en boxes."
   ],
   "tareas_pendientes": [
-    "Prueba v0.1.4",
+    "Prueba corta v0.1.5",
     "Integración LAN AutoClips"
   ],
-  "siguiente_objetivo": "Validar protección de telemetría y finales de sesión.",
+  "siguiente_objetivo": "Confirmar lectura activa sin repetir un fin de semana entero.",
   "ultima_actualizacion": "2026-11-28",
   "ruta": "tools/risan-lmu-data-bridge-contract-test",
   "dependencias": [
-    "shared/risan-lmu-data-bridge-core 0.1.5",
+    "shared/risan-lmu-data-bridge-core 0.1.6",
     "Le Mans Ultimate LMU_Data"
   ],
   "local": true,
