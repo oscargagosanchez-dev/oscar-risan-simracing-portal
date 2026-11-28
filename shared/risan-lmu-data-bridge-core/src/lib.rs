@@ -11,7 +11,7 @@ use windows_sys::Win32::{
 };
 
 pub const CONTRACT_VERSION: &str = "0.1";
-pub const CORE_VERSION: &str = "0.1.5";
+pub const CORE_VERSION: &str = "0.1.6";
 pub const SOURCE_NAME: &str = "LMU_Data";
 pub const SOURCE_BRIDGE: &str = "risan-lmu-data-bridge-core";
 pub const FRESHNESS_TARGET_MS: u64 = 500;
@@ -106,6 +106,10 @@ pub struct BridgeSnapshot {
     pub freshness_ms: u64,
     pub source_clock_age_ms: u64,
     pub telemetry_stale: bool,
+    pub scoring_idx: usize,
+    pub telemetry_idx: usize,
+    pub scoring_age_ms: u64,
+    pub scoring_suspect: bool,
 
     pub car_id: i32,
     pub driver_name: String,
@@ -245,6 +249,8 @@ impl Incident {
 #[derive(Default)]
 struct State {
     scoring_idx: Option<usize>,
+    scoring_sample: Option<(i32, i16, u64, bool, u8)>,
+    scoring_unchanged_since: Option<Instant>,
 
     last_session: Option<i32>,
     last_session_timestamp_s: Option<f64>,
@@ -300,9 +306,9 @@ impl LmuDataBridgeCore {
         let active = self.map.read::<u8>(OFF_ACTIVE_VEHICLES) as usize;
         let has_player = self.map.read::<u8>(OFF_PLAYER_HAS_VEHICLE) != 0;
         let t_idx = self.map.read::<u8>(OFF_PLAYER_IDX) as usize;
-        self.st.scoring_idx = player_scoring_index(&self.map, self.st.scoring_idx);
+        self.st.scoring_idx = player_scoring_index(&self.map);
 
-        if !has_player || t_idx >= MAX_VEHICLES || active == 0 {
+        if !has_player || t_idx >= MAX_VEHICLES || t_idx >= active || active == 0 {
             self.st.pending_position = None;
             self.st.incident = None;
             self.st.clock_advanced_at = None;
@@ -424,11 +430,20 @@ impl LmuDataBridgeCore {
             self.st.clock_advanced_at = Some(now);
         }
         let source_clock_age_ms = self.st.clock_advanced_at.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
-        let stale = !session_ts.is_finite() || source_clock_age_ms >= 500;
+        let scoring_sample = (car_id, lap, lap_dist.to_bits(), in_pits, place);
+        if boundary || self.st.scoring_sample != Some(scoring_sample) || self.st.scoring_unchanged_since.is_none() {
+            self.st.scoring_unchanged_since = Some(now);
+        }
+        self.st.scoring_sample = Some(scoring_sample);
+        let scoring_age_ms = self.st.scoring_unchanged_since.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
+        // A stationary car can legitimately have unchanged scoring. Only
+        // suspect it when local telemetry indicates sustained movement.
+        let scoring_suspect = speed_kmh.is_finite() && speed_kmh > 40.0 && scoring_age_ms >= 1500;
+        let stale = !session_ts.is_finite() || source_clock_age_ms >= 500 || scoring_suspect;
         if stale != self.st.telemetry_stale {
             push_event(&mut events, if stale { "TELEMETRY_STALE" } else { "TELEMETRY_RESUMED" },
                 false, 0, 100, format!("source-clock:{}:{}", session, unix_ms()),
-                format!("source_clock_age_ms={} | stale={}", source_clock_age_ms, stale), base_ctx.clone());
+                format!("source_clock_age_ms={} | scoring_age_ms={} | scoring_suspect={} | stale={}", source_clock_age_ms, scoring_age_ms, scoring_suspect, stale), base_ctx.clone());
             self.st.pending_position = None;
             self.st.incident = None;
             self.st.battle_since = None;
@@ -891,6 +906,10 @@ impl LmuDataBridgeCore {
                 freshness_ms: source_clock_age_ms,
                 source_clock_age_ms,
                 telemetry_stale: stale,
+                scoring_idx: s_idx,
+                telemetry_idx: t_idx,
+                scoring_age_ms,
+                scoring_suspect,
                 car_id,
                 driver_name,
                 vehicle_class,
@@ -1027,17 +1046,31 @@ fn flush_incident(
     }
 }
 
-fn player_scoring_index(map: &Mapping, cached: Option<usize>) -> Option<usize> {
-    if let Some(i) = cached {
-        if i < MAX_VEHICLES {
-            let base = OFF_VEH_SCORING + i * SCORING_STRIDE;
-            if map.read::<u8>(base + SC_IS_PLAYER) != 0 {
-                return Some(i);
-            }
-        }
-    }
+fn unique_player_index<I: Iterator<Item = usize>>(mut candidates: I) -> Option<usize> {
+    let first = candidates.next()?;
+    if candidates.next().is_some() { None } else { Some(first) }
+}
+
+fn player_scoring_index(map: &Mapping) -> Option<usize> {
+    // Never use a cached slot: unused rows can retain a previous session.
     let n = map.read::<i32>(OFF_NUM_VEHICLES).clamp(0, MAX_VEHICLES as i32) as usize;
-    (0..n).find(|&i| map.read::<u8>(OFF_VEH_SCORING + i * SCORING_STRIDE + SC_IS_PLAYER) != 0)
+    unique_player_index((0..n).filter(|&i| {
+        map.read::<u8>(OFF_VEH_SCORING + i * SCORING_STRIDE + SC_IS_PLAYER) == 1
+    }))
+}
+
+#[cfg(test)]
+mod player_selection_tests {
+    use super::*;
+    #[test]
+    fn one_current_player() {
+        assert_eq!(unique_player_index([3usize].into_iter()), Some(3));
+    }
+    #[test]
+    fn reject_ambiguous_or_empty() {
+        assert_eq!(unique_player_index([1usize, 3].into_iter()), None);
+        assert_eq!(unique_player_index(std::iter::empty()), None);
+    }
 }
 
 fn find_place(map: &Mapping, place: u8) -> Option<usize> {
