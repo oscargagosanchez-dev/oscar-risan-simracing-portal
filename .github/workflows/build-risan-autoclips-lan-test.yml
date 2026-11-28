@@ -1,0 +1,27 @@
+name: Build Risan AutoClips LAN Test
+on:
+  push:
+    branches: ['autoclips-lan-test-v0.1']
+    paths: ['tools/risan-autoclips-lan-test/**', '.github/workflows/build-risan-autoclips-lan-test.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tools/risan-autoclips-lan-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/risan-autoclips-lan-test.exe dist/RisanAutoClipsLanTest.exe
+          Copy-Item README.md dist/LEEME.txt
+          Copy-Item risan-project.json dist/risan-project.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Risan-AutoClips-LAN-Test-v0.1
+          path: tools/risan-autoclips-lan-test/dist/*
+          if-no-files-found: error

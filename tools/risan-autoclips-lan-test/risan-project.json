@@ -1,0 +1,15 @@
+{
+  "nombre": "Risan AutoClips LAN Test",
+  "version": "0.1.0",
+  "estado": "validacion LAN aislada",
+  "dependencias": [
+    "risan-lmu-data-bridge-core 0.1.6"
+  ],
+  "tareas_pendientes": [
+    "Prueba real entre PCs",
+    "Integración web HTTPS y voz",
+    "Clips Twitch"
+  ],
+  "local": true,
+  "creditos": false
+}
