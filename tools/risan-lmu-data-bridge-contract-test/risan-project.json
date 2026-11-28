@@ -1,12 +1,13 @@
 {
   "nombre": "Risan LMU Data Bridge Contract Test",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "contrato": "Risan LMU Data Bridge v0.1",
   "estado": "validacion",
-  "ultimo_cambio": "Proteccion de highlights de posicion en boxes y transiciones de sesion.",
+  "ultimo_cambio": "Finales de sesión diferenciados y antigüedad del reloj de origen.",
   "bugs_abiertos": [
-    "Validar DRIVER_CHANGE en resistencia por equipos.",
-    "Validar significado de sector_flags_raw antes de convertirlos en eventos comunes."
+    "Validar reloj detenido y recuperación en LMU.",
+    "Validar finales de práctica, clasificación y carrera.",
+    "Conexión LAN y combinación voz/telemetría pendientes."
   ],
   "bugs_corregidos": [
     "FLAG_STATE ruidoso por oscilaciones de bytes sectoriales.",
@@ -16,15 +17,14 @@
     "Un adelantamiento/perdida pendiente podia confirmarse despues de entrar en boxes."
   ],
   "tareas_pendientes": [
-    "Prueba corta v0.1.3 con ESC->Box y cambio de sesion.",
-    "Prueba de resistencia por equipos con cambio de piloto.",
-    "Comparar eventos con LMU Hub Live Bridge sin sustituirlo."
+    "Prueba v0.1.4",
+    "Integración LAN AutoClips"
   ],
-  "siguiente_objetivo": "Validar los guards de boxes/sesion y despues DRIVER_CHANGE para AutoClips individual.",
-  "ultima_actualizacion": "2026-10-22",
+  "siguiente_objetivo": "Validar protección de telemetría y finales de sesión.",
+  "ultima_actualizacion": "2026-11-28",
   "ruta": "tools/risan-lmu-data-bridge-contract-test",
   "dependencias": [
-    "shared/risan-lmu-data-bridge-core 0.1.4",
+    "shared/risan-lmu-data-bridge-core 0.1.5",
     "Le Mans Ultimate LMU_Data"
   ],
   "local": true,
