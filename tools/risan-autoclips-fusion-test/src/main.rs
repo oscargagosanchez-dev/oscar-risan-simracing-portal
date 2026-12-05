@@ -33,11 +33,38 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION TEST v0.2 | simulacion, no crea clips");
+ println!("RISAN AUTOCLIPS FUSION TEST v0.3 | simulacion, no crea clips");
+ let (ip,code)=match load_config("streaming"){
+ Some(c)=>{println!("Configuracion recuperada. Para cambiarla, usa --config.");c},
+ None=>{
  let ip:Ipv4Addr=match prompt("IP LAN del PC gaming: ").parse(){Ok(i)=>i,Err(_)=>{let _=prompt("IP invalida. Enter para cerrar");return}};
- if !ip.is_private(){let _=prompt("Solo IP privada. Enter para cerrar");return}
- let code=prompt("Codigo temporal del LAN Test gaming: ");if code.len()<8||code.len()>64||!code.bytes().all(|b|b.is_ascii_alphanumeric()){let _=prompt("Codigo invalido. Enter para cerrar");return}
+ let code=prompt("Codigo de conexion LAN (8-64 letras/numeros): ");
+ if !valid_config(ip,&code){let _=prompt("IP privada o codigo invalido. Enter para cerrar");return}
+ (ip,code)
+ }};
  let listener=match TcpListener::bind(("127.0.0.1",8798)){Ok(l)=>l,Err(e)=>{println!("{}",e);let _=prompt("Enter para cerrar");return}};
+ if let Err(e)=save_config("streaming",ip,&code){eprintln!("No se pudo guardar configuracion: {}",e);}
+ #[cfg(windows)] {let _=std::process::Command::new("cmd").args(["/C","start","","http://127.0.0.1:8798/"]).spawn();}
  println!("Abre http://127.0.0.1:8798/ en Chrome o Edge de este PC. Ctrl+C para cerrar.");
  for incoming in listener.incoming(){if let Ok(s)=incoming{serve(s,ip,&code)}}
+}
+
+// Settings stay in the current Windows user's local application data directory.
+// The LAN code is a local bearer credential, not a Twitch token. Use trusted LAN only.
+fn valid_config(ip:std::net::Ipv4Addr,code:&str)->bool{
+ ip.is_private() && (8..=64).contains(&code.len()) && code.bytes().all(|b|b.is_ascii_alphanumeric())
+}
+fn load_config(role:&str)->Option<(std::net::Ipv4Addr,String)>{
+ if std::env::args().any(|a|a=="--config"){return None}
+ let path=std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("RisanAutoClips").join(format!("{}.json",role));
+ let v:serde_json::Value=serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+ let ip=v.get("ip")?.as_str()?.parse().ok()?;
+ let code=v.get("code")?.as_str()?.to_owned();
+ if valid_config(ip,&code){Some((ip,code))}else{None}
+}
+fn save_config(role:&str,ip:std::net::Ipv4Addr,code:&str)->std::io::Result<()>{
+ let root=std::env::var_os("LOCALAPPDATA").ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"LOCALAPPDATA no disponible"))?;
+ let dir=std::path::PathBuf::from(root).join("RisanAutoClips");
+ std::fs::create_dir_all(&dir)?;
+ std::fs::write(dir.join(format!("{}.json",role)),serde_json::json!({"ip":ip.to_string(),"code":code}).to_string())
 }

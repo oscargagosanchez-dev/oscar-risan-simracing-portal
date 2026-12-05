@@ -1,1 +1,1 @@
-LAN v0.2 para Fusion v0.2. Solo diagnóstico, misma IP y puerto 8797. No compatible con Fusion v0.1.
+LAN v0.3: conserva protocolo y core v0.2. Recuerda IP/codigo en perfil Windows local. --config permite cambiarlos.

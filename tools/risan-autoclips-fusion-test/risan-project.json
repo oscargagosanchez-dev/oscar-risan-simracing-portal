@@ -1,16 +1,16 @@
 {
   "nombre": "Risan AutoClips Fusion Test",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "estado": "simulación experimental",
   "dependencias": [
-    "core 0.1.7 aislado",
-    "LAN 0.2",
-    "voz v3 ajustada"
+    "core 0.1.7 sin cambios",
+    "LAN compatible 0.2",
+    "voz v4"
   ],
   "local": true,
   "creditos": false,
   "tareas_pendientes": [
-    "validar multiclase y voz",
-    "Twitch"
+    "validar voz y guardado",
+    "integrar Twitch"
   ]
 }
