@@ -33,7 +33,7 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION TEST v0.1 | simulacion, no crea clips");
+ println!("RISAN AUTOCLIPS FUSION TEST v0.2 | simulacion, no crea clips");
  let ip:Ipv4Addr=match prompt("IP LAN del PC gaming: ").parse(){Ok(i)=>i,Err(_)=>{let _=prompt("IP invalida. Enter para cerrar");return}};
  if !ip.is_private(){let _=prompt("Solo IP privada. Enter para cerrar");return}
  let code=prompt("Codigo temporal del LAN Test gaming: ");if code.len()<8||code.len()>64||!code.bytes().all(|b|b.is_ascii_alphanumeric()){let _=prompt("Codigo invalido. Enter para cerrar");return}

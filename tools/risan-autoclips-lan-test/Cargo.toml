@@ -1,6 +1,6 @@
 [package]
 name = "risan-autoclips-lan-test"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 [dependencies]
 risan-lmu-data-bridge-core = { path = "../../shared/risan-lmu-data-bridge-core" }

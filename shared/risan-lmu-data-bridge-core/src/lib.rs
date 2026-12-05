@@ -11,7 +11,7 @@ use windows_sys::Win32::{
 };
 
 pub const CONTRACT_VERSION: &str = "0.1";
-pub const CORE_VERSION: &str = "0.1.6";
+pub const CORE_VERSION: &str = "0.1.7";
 pub const SOURCE_NAME: &str = "LMU_Data";
 pub const SOURCE_BRIDGE: &str = "risan-lmu-data-bridge-core";
 pub const FRESHNESS_TARGET_MS: u64 = 500;
@@ -61,7 +61,7 @@ const POST_SESSION_POSITION_GUARD: Duration = Duration::from_secs(5);
 const BATTLE_MIN: Duration = Duration::from_secs(5);
 const BATTLE_COOLDOWN: Duration = Duration::from_secs(20);
 const INCIDENT_QUIET: Duration = Duration::from_secs(3);
-const ADJACENT_DISTANCE_M: f64 = 400.0;
+const ADJACENT_DISTANCE_M: f64 = 70.0;
 const CONTACT_RECORD_MIN: f64 = 80.0;
 const CONTACT_HIGHLIGHT_MIN: f64 = 500.0;
 
@@ -187,6 +187,8 @@ struct RivalSnapshot {
     name: String,
     in_pits: bool,
     distance: f64,
+    same_class: bool,
+    race_gap_m: f64,
 }
 
 struct PendingPosition {
@@ -236,9 +238,9 @@ impl Incident {
     }
 
     fn priority(&self) -> Option<(&'static str, u8)> {
-        if self.spin || self.max_impact >= 2000.0 || (self.offtrack && self.max_speed_kmh >= 180.0) {
+        if self.max_impact >= 2000.0 {
             Some(("INCIDENT_HIGH", 100))
-        } else if self.offtrack || self.max_impact >= CONTACT_HIGHLIGHT_MIN {
+        } else if self.spin || self.max_wheels_off >= 3 || self.max_impact >= CONTACT_HIGHLIGHT_MIN {
             Some(("INCIDENT_MEDIUM", 75))
         } else {
             None
@@ -278,6 +280,7 @@ struct State {
     spin_since: Option<Instant>,
     spin_active: bool,
     battle_since: Option<Instant>,
+    battle_rival_id: Option<i32>,
     battle_active: bool,
     last_battle_emit: Option<Instant>,
     incident: Option<Incident>,
@@ -600,7 +603,7 @@ impl LmuDataBridgeCore {
 
             if delta.abs() == 1 && !in_pits && !position_guarded {
                 if let Some(rival) = rival {
-                    if !rival.in_pits {
+                    if !rival.in_pits && rival.same_class && rival.race_gap_m <= 150.0 {
                         self.st.pending_position = Some(PendingPosition {
                             old: self.st.last_place,
                             new: place,
@@ -617,7 +620,7 @@ impl LmuDataBridgeCore {
                             0,
                             100,
                             format!("position-change:{}:{}:{}", car_id, self.st.last_place, place),
-                            format!("P{} -> P{} | rival={} in pits | no highlight", self.st.last_place, place, rival.name),
+                            format!("P{} -> P{} | rival={} pits={} same_class={} race_gap_m={:.1} | no highlight", self.st.last_place, place, rival.name, rival.in_pits, rival.same_class, rival.race_gap_m),
                             base_ctx.clone(),
                         );
                         self.st.pending_position = None;
@@ -846,40 +849,29 @@ impl LmuDataBridgeCore {
         let current_ahead = if place > 1 { rival_at_place(&self.map, place - 1, s_idx, lap_len) } else { None };
         let current_behind = rival_at_place(&self.map, place.saturating_add(1), s_idx, lap_len);
 
-        let close_ahead = gap_a.map(|g| g <= 1.5).unwrap_or(false)
-            || current_ahead.as_ref().map(|r| r.distance <= ADJACENT_DISTANCE_M).unwrap_or(false);
-        let close_behind = gap_b.map(|g| g <= 1.5).unwrap_or(false)
-            || current_behind.as_ref().map(|r| r.distance <= ADJACENT_DISTANCE_M).unwrap_or(false);
-
-        let battle_close = !in_pits && speed_kmh > 40.0 && (close_ahead || close_behind);
-        if battle_close {
+        let battle_rival = if !in_pits && !stale && !boundary && speed_kmh > 40.0 {
+            class_battle_rival(&self.map, s_idx, &vehicle_class, place, lap_len)
+        } else { None };
+        if let Some(r) = battle_rival {
+            if self.st.battle_rival_id != Some(r.id) || self.st.battle_since.is_none() {
+                self.st.battle_rival_id = Some(r.id);
+                self.st.battle_since = Some(Instant::now());
+                self.st.battle_active = false;
+            }
             let since = self.st.battle_since.get_or_insert_with(Instant::now);
-            let cooldown_ok = self.st.last_battle_emit
-                .map(|t| t.elapsed() >= BATTLE_COOLDOWN)
-                .unwrap_or(true);
+            let cooldown_ok = self.st.last_battle_emit.map(|t| t.elapsed() >= BATTLE_COOLDOWN).unwrap_or(true);
             if !self.st.battle_active && cooldown_ok && since.elapsed() >= BATTLE_MIN {
-                push_event(
-                    &mut events,
-                    "CLOSE_BATTLE",
-                    true,
-                    60,
-                    90,
-                    format!("battle:{}:{}:{}", car_id, lap, (session_ts * 10.0) as i64),
-                    format!(
-                        "ahead={} | behind={} | aheadRival={} | behindRival={}",
-                        fmt_gap(gap_a),
-                        fmt_gap(gap_b),
-                        current_ahead.as_ref().map(|r| r.name.as_str()).unwrap_or("n/a"),
-                        current_behind.as_ref().map(|r| r.name.as_str()).unwrap_or("n/a")
-                    ),
-                    base_ctx.clone(),
-                );
+                push_event(&mut events, "CLOSE_BATTLE", true, 60, 90,
+                    format!("battle:{}:{}:{}:{}", car_id, r.id, lap, (session_ts * 10.0) as i64),
+                    format!("verified_class_proximity=true | rival={} | rival_id={} | class={} | race_gap_m={:.1} | track_gap_m={:.1}", r.name, r.id, vehicle_class, r.race_gap_m, r.distance),
+                    base_ctx.clone());
                 self.st.battle_active = true;
                 self.st.last_battle_emit = Some(Instant::now());
             }
         } else {
             self.st.battle_since = None;
             self.st.battle_active = false;
+            self.st.battle_rival_id = None;
         }
 
         self.st.last_ahead = current_ahead;
@@ -1098,19 +1090,51 @@ fn track_proximity_m(map: &Mapping, a_idx: usize, b_idx: usize, lap_len: f64) ->
     }
 }
 
-fn rival_at_place(map: &Mapping, place: u8, player_idx: usize, lap_len: f64) -> Option<RivalSnapshot> {
-    let idx = find_place(map, place)?;
+fn race_gap_m(a_lap: i16, a_dist: f64, b_lap: i16, b_dist: f64, len: f64) -> f64 {
+    if !len.is_finite() || len <= 100.0 || !a_dist.is_finite() || !b_dist.is_finite() || a_lap < 0 || b_lap < 0 || a_dist.abs() > len * 1.1 || b_dist.abs() > len * 1.1 { return f64::INFINITY; }
+    ((f64::from(a_lap)-f64::from(b_lap))*len + a_dist-b_dist).abs()
+}
+fn rival_at_index(map: &Mapping, idx: usize, player_idx: usize, lap_len: f64) -> Option<RivalSnapshot> {
     if idx == player_idx { return None; }
     let base = OFF_VEH_SCORING + idx * SCORING_STRIDE;
-    let id = map.read::<i32>(base + SC_ID);
-    let name = map.read_name(base + SC_DRIVER_NAME, 32);
-    let in_pits = map.read::<u8>(base + SC_IN_PITS) != 0;
+    let pb = OFF_VEH_SCORING + player_idx * SCORING_STRIDE;
+    let class = map.read_name(pb + SC_VEHICLE_CLASS, 32);
+    let same_class = !class.is_empty() && class == map.read_name(base + SC_VEHICLE_CLASS, 32);
     Some(RivalSnapshot {
-        id,
-        name,
-        in_pits,
+        id: map.read::<i32>(base + SC_ID),
+        name: map.read_name(base + SC_DRIVER_NAME, 32),
+        in_pits: map.read::<u8>(base + SC_IN_PITS) != 0,
         distance: track_proximity_m(map, player_idx, idx, lap_len),
+        same_class,
+        race_gap_m: race_gap_m(map.read::<i16>(pb+SC_TOTAL_LAPS),map.read::<f64>(pb+SC_LAP_DIST),map.read::<i16>(base+SC_TOTAL_LAPS),map.read::<f64>(base+SC_LAP_DIST),lap_len),
     })
+}
+fn rival_at_place(map: &Mapping, place: u8, player_idx: usize, lap_len: f64) -> Option<RivalSnapshot> {
+    rival_at_index(map, find_place(map,place)?, player_idx, lap_len)
+}
+fn class_battle_rival(map:&Mapping, player_idx:usize, class:&str, place:u8, lap_len:f64)->Option<RivalSnapshot>{
+    if class.is_empty() || place == 0 {return None;}
+    let n=map.read::<i32>(OFF_NUM_VEHICLES).clamp(0,MAX_VEHICLES as i32) as usize;
+    let mut ahead:Option<(u8,usize)>=None;
+    let mut behind:Option<(u8,usize)>=None;
+    for i in 0..n {
+        if i==player_idx {continue;}
+        let b=OFF_VEH_SCORING+i*SCORING_STRIDE;
+        let p=map.read::<u8>(b+SC_PLACE);
+        if p==0 || p==place || map.read_name(b+SC_VEHICLE_CLASS,32)!=class {continue;}
+        if p<place && ahead.map(|a|p>a.0).unwrap_or(true){ahead=Some((p,i));}
+        if p>place && behind.map(|a|p<a.0).unwrap_or(true){behind=Some((p,i));}
+    }
+    [ahead,behind].into_iter().flatten().filter_map(|(_,i)|rival_at_index(map,i,player_idx,lap_len))
+        .filter(|r|r.same_class && !r.in_pits && r.race_gap_m<=ADJACENT_DISTANCE_M && r.distance<=ADJACENT_DISTANCE_M)
+        .min_by(|a,b|a.race_gap_m.total_cmp(&b.race_gap_m))
+}
+#[cfg(test)]
+mod proximity_tests {
+    use super::*;
+    #[test] fn lapped_car_not_close_in_race_distance(){assert_eq!(race_gap_m(5,1000.,4,1000.,5000.),5000.);}
+    #[test] fn start_finish_crossing(){assert_eq!(race_gap_m(5,20.,4,4980.,5000.),40.);}
+    #[test] fn invalid_length_rejected(){assert!(race_gap_m(5,10.,5,20.,0.).is_infinite());}
 }
 
 fn class_position(map: &Mapping, player_idx: usize, class_name: &str) -> Option<u8> {

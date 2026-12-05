@@ -24,13 +24,13 @@ fn serve(mut s:TcpStream, state:&Arc<Mutex<State>>,code:&str){
  Some("/api/status")=>{
  let authorized=req.lines().skip(1).take_while(|l|!l.is_empty()).any(|l|l.split_once(':').map(|(k,v)|k.eq_ignore_ascii_case("authorization")&&v.trim()==format!("Bearer {}",code)).unwrap_or(false));
  if !authorized{respond(&mut s,"401 Unauthorized","application/json","{}");return}
- let body={let st=state.lock().unwrap();let age=st.updated.elapsed().as_millis() as u64;json!({"protocol":"risan-lan-test/0.1","active":st.active&&age<1500,"sample_age_ms":age,"snapshot":st.snapshot,"events":st.events,"sequence":st.seq}).to_string()};
+ let body={let st=state.lock().unwrap();let age=st.updated.elapsed().as_millis() as u64;json!({"protocol":"risan-lan-test/0.2","active":st.active&&age<1500,"sample_age_ms":age,"snapshot":st.snapshot,"events":st.events,"sequence":st.seq}).to_string()};
  respond(&mut s,"200 OK","application/json",&body)
  },_=>respond(&mut s,"404 Not Found","text/plain","No encontrado")
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS LAN TEST v0.1 | solo diagnostico, no crea clips");
+ println!("RISAN AUTOCLIPS LAN TEST v0.2 | solo diagnostico, no crea clips");
  let ip:Ipv4Addr=match prompt("IP LAN de ESTE PC gaming (ej. 192.168.1.47): ").parse(){Ok(i)=>i,Err(_)=>{eprintln!("IP invalida");let _=prompt("Enter para cerrar");return}};
  if !ip.is_private(){eprintln!("Solo IP privada de red local");let _=prompt("Enter para cerrar");return}
  let code=prompt("Elige codigo temporal de acceso (8-64 letras/numeros): ");
