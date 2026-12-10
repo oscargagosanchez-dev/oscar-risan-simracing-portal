@@ -1,7 +1,7 @@
 {
   "nombre": "Risan AutoClips Fusion Test",
-  "version": "0.3.0",
-  "estado": "simulación experimental",
+  "version": "0.3.1",
+  "estado": "simulación experimental, ajuste de voz",
   "dependencias": [
     "core 0.1.7 sin cambios",
     "LAN compatible 0.2",

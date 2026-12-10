@@ -1,0 +1,31 @@
+name: Build Risan AutoClips v0.3.1
+on:
+  push:
+    branches: ['autoclips-fusion-test-v0.3.1']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check and test voice
+        shell: pwsh
+        run: |
+          node --check tools/risan-autoclips-fusion-test/src/voice.js
+          node tools/risan-autoclips-fusion-test/test-voice.cjs
+          node -e "const fs=require('fs');const s=fs.readFileSync('tools/risan-autoclips-fusion-test/src/index.html','utf8');new Function(s.split('<script>')[1].split('</script>')[0]);"
+      - name: Build streaming executable
+        run: cargo build --release --manifest-path tools/risan-autoclips-fusion-test/Cargo.toml
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/PC-STREAMING | Out-Null
+          Copy-Item tools/risan-autoclips-fusion-test/target/release/risan-autoclips-fusion-test.exe dist/PC-STREAMING/RisanAutoClipsFusionTest.exe
+          Copy-Item tools/risan-autoclips-fusion-test/README.md dist/LEEME.txt
+          Copy-Item tools/risan-autoclips-fusion-test/risan-project.json dist/risan-project.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoClips_v031
+          path: dist/
+          if-no-files-found: error
