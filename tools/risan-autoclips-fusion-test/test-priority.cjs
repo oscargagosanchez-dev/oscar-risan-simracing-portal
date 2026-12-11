@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const html=fs.readFileSync(__dirname+'/src/index.html','utf8');
+const src=html.slice(html.indexOf('class HighlightQueue'),html.indexOf('const E=id'));
+const Q=vm.runInNewContext(src+'\nHighlightQueue');
+let out=[];let q=new Q((result,reason,extra)=>out.push({result,reason,extra}));
+const add=(t,event,voice=80,context)=>q.add(t,event||'voice',{event,voice,context});
+add(0,undefined,99);add(3000,'OVERTAKE_CONFIRMED',67);q.flush(8000,90000);
+assert.equal(out.length,1);assert.equal(out[0].extra.event,'OVERTAKE_CONFIRMED');assert.equal(out[0].extra.grouped_events.length,2);
+add(25000,'RACE_FINISH',98);q.flush(33000,90000);assert.equal(out.at(-1).result,'CLIP SIMULADO');assert(out.at(-1).extra.priority_override);
+add(35000,'INCIDENT_HIGH');q.flush(43000,90000);assert.equal(out.at(-1).result,'Descartado: separación mínima');
+add(60000,'INCIDENT_HIGH');q.flush(68000,90000);assert.equal(out.at(-1).result,'CLIP SIMULADO');
+q.reset();out=[];add(0,undefined,99);q.flush(5000,90000);add(20000,'OVERTAKE_CONFIRMED',61);q.flush(25000,90000);assert(out.at(-1).extra.priority_override);
+q.reset();out=[];add(0,'CLOSE_BATTLE');add(2000,'INCIDENT_MEDIUM');add(4000,'INCIDENT_HIGH');q.flush(8000,90000);assert.equal(out.length,1);assert.equal(out[0].extra.event,'INCIDENT_HIGH');
+q.reset();out=[];add(0,'RACE_FINISH');q.clear();q.flush(10000,90000);assert.equal(out.length,0);
+console.log('Priority tests OK');

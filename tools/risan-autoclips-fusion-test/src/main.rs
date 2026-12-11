@@ -33,7 +33,7 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION TEST v0.3.1 | simulacion, no crea clips");
+ println!("RISAN AUTOCLIPS FUSION TEST v0.3.2 | simulacion, no crea clips");
  let (ip,code)=match load_config("streaming"){
  Some(c)=>{println!("Configuracion recuperada. Para cambiarla, usa --config.");c},
  None=>{
