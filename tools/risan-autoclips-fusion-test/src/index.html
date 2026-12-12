@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Risan AutoClips Fusion Test</title><style>:root{color-scheme:dark}body{background:#10131a;color:#eee;font:16px Segoe UI,Arial;max-width:1000px;margin:30px auto;padding:0 20px}section{background:#1c202a;border:1px solid #343947;border-radius:14px;padding:18px;margin:12px 0}button,select,input{font:inherit;padding:9px}button{background:#9147ff;border:0;border-radius:8px;color:white}button:disabled{opacity:.5}label{display:block;margin:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}#history{max-height:360px;overflow:auto}.meter{height:12px;background:#333;border-radius:12px;overflow:hidden}.meter div{background:#9147ff;height:100%;width:0}.hint{color:#b4bdce;font-size:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:650px){.grid{grid-template-columns:1fr}}</style>
-<h1>Risan AutoClips · v0.4 RC1</h1><p>Modo simulación por defecto · Twitch opcional · análisis local.</p>
+<h1>Risan AutoClips · v0.4 RC2</h1><p>Modo simulación por defecto · Twitch opcional · análisis local.</p>
 <section><h2>Twitch</h2><p id="twitchStatus">Twitch desconectado</p><button id="connectTwitch">Conectar Twitch</button> <button id="disconnectTwitch">Desconectar</button><label>Duración del clip <select id="duration"><option>20</option><option selected>30</option><option>40</option><option>60</option></select> s</label><label><input id="real" type="checkbox"> Autorizar clips reales en mi canal durante esta sesión</label><p class="hint">Por defecto solo simulación. La autorización se pierde al detener o recargar. No se publica nada sin marcar esta casilla y activar la detección.</p><button id="manual" disabled>Crear clip manual</button></section><section><label>Modo de detección <select id="mode"><option value="smart" selected>Inteligente (voz + telemetría)</option><option value="voice">Solo voz</option><option value="telemetry">Solo telemetría</option></select></label><button id="cal">Calibrar voz normal (12 s)</button> <button id="start">Activar detección</button> <button id="stop" disabled>Detener</button><p id="state">Detenido</p><p id="lan">LAN: comprobando</p></section>
 <div class="grid"><section><h2>Voz</h2><label>Micrófono <select id="mic"><option value="">Predeterminado de Windows</option></select></label><button id="monitor">Comprobar micrófono</button><p id="micstate">Micrófono sin activar</p><p>Volumen real: <strong id="db">—</strong> dBFS</p><div class="meter"><div id="rawfill" style="background:#26aa73"></div></div><p>Intensidad de reacción</p><p class="hint" id="voiceStats">Máximo de prueba: —</p><p id="calstate">Sin calibración</p><p><strong id="score">0</strong> / 100</p><div class="meter"><div id="fill"></div></div><label>Exigencia <span id="sensval">78</span><input id="sens" type="range" min="65" max="95" value="78"></label><label>Separación mínima <select id="cooldown"><option>60</option><option selected>90</option><option>120</option><option>180</option></select> s</label><p class="hint">Detector v4: nivel real independiente, reacción moderada o intensa, calibración por percentiles. Calibración guardada en este navegador local, independiente de la web pública.</p></section><section><h2>LMU</h2><pre id="car">—</pre></section></div>
 <section><h2>Historial de decisiones</h2><p class="hint">Los momentos relacionados se agrupan durante un máximo de 8 segundos antes de decidir. En simulación no se crean clips. Los eventos antiguos se descartan al activar o reconectar.</p><button id="download">Guardar historial JSON</button><pre id="history">Sin decisiones</pre><div id="clipLinks"></div></section>
@@ -49,7 +49,7 @@ let ctx,node,stream,gain,armed=false,calibrating=false,starting=false,mode='smar
 const policy={INCIDENT_HIGH:100,INCIDENT_MEDIUM:75,OVERTAKE_CONFIRMED:85,POSITION_LOSS_CONFIRMED:80,CLOSE_BATTLE:60,RACE_FINISH:90};
 function record(result,reason,extra={}){history.push({time:new Date().toISOString(),mode,result,reason,...extra});if(history.length>500)history.shift();if(result==='CLIP CREADO'&&typeof extra.clip_url==='string'){try{const u=new URL(extra.clip_url);if(u.protocol==='https:'&&(u.hostname==='clips.twitch.tv'||u.hostname==='www.twitch.tv'||u.hostname==='twitch.tv')){const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir clip · '+reason;const p=document.createElement('p');p.append(a);E('clipLinks').prepend(p);}}catch{}}E('history').textContent=history.slice().reverse().map(x=>x.time.slice(11,19)+' · '+x.result+' · '+x.reason).join('\n')}
 
-const TWITCH_CLIENT='gxyicr791zdn2la09i9kq3529rpre7',TWITCH_REDIRECT='http://127.0.0.1:8798/';
+const TWITCH_CLIENT='gxyicr791zdn2la09i9kq3529rpre7',TWITCH_REDIRECT='http://localhost:8798/';
 let twitchToken=sessionStorage.getItem('risan_twitch_v04_token')||'',twitchUser=null,twitchLive=false,twitchBusy=false,realArmed=false,authEpoch=0,runEpoch=0,lastValidated=0;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function twitchStatus(msg){E('twitchStatus').textContent=msg;}
@@ -61,7 +61,7 @@ async function twitchJson(url,options={}){
  return r.json();
 }
 function disconnectTwitch(msg='Twitch desconectado'){
- authEpoch++;disarmReal();twitchToken='';twitchUser=null;twitchLive=false;lastValidated=0;
+ authEpoch++;if(authPopup&&!authPopup.closed)authPopup.close();authRequest=null;disarmReal();twitchToken='';twitchUser=null;twitchLive=false;lastValidated=0;
  sessionStorage.removeItem('risan_twitch_v04_token');twitchStatus(msg);
  if(armed){stop();record('Fin','Detenido por desconexión de Twitch');}
 }
@@ -87,23 +87,39 @@ async function checkTwitchLive(){
  return twitchLive;
  }catch(e){if(epoch!==authEpoch)return false;if(e.status===401)disconnectTwitch('Autorización caducada. Conecta Twitch de nuevo.');else{twitchLive=false;twitchStatus('No se pudo verificar el directo');E('manual').disabled=true;}return false;}
 }
-function connectTwitch(){
+let authPopup=null, authRequest=null;
+function randomHex(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');}
+async function connectTwitch(){
  if(armed||starting)return;
- const state=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
- sessionStorage.setItem('risan_twitch_v04_state',state);
+ if(authPopup&&!authPopup.closed)authPopup.close();
+ const popup=window.open('about:blank','risanTwitchAuth','popup,width=700,height=800');
+ if(!popup){twitchStatus('Permite la ventana emergente de autorización');return;}
+ authPopup=popup;
+ const state=randomHex(),verifier=randomHex();
+ authRequest={state,verifier,popup,epoch:authEpoch};
+ try{
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
+ const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
  const u=new URL('https://id.twitch.tv/oauth2/authorize');
- u.search=new URLSearchParams({client_id:TWITCH_CLIENT,redirect_uri:TWITCH_REDIRECT,response_type:'token',scope:'clips:edit',state});
- location.assign(u.href);
+ u.search=new URLSearchParams({client_id:TWITCH_CLIENT,redirect_uri:TWITCH_REDIRECT,response_type:'code',scope:'clips:edit',state,code_challenge:challenge,code_challenge_method:'S256'});
+ if(authRequest?.popup!==popup||popup.closed)return;
+ popup.location.replace(u.href);twitchStatus('Autoriza Risan AutoClips en la ventana de Twitch');
+ }catch(e){authRequest=null;popup.close();twitchStatus('No se pudo iniciar OAuth');}
 }
-async function initTwitch(){
- if(location.hash){
- const p=new URLSearchParams(location.hash.slice(1)),state=sessionStorage.getItem('risan_twitch_v04_state');
- sessionStorage.removeItem('risan_twitch_v04_state');window.history.replaceState(null,'',location.pathname);
- if(p.get('access_token')&&state&&state===p.get('state')){authEpoch++;twitchToken=p.get('access_token');sessionStorage.setItem('risan_twitch_v04_token',twitchToken);}
- else if(p.has('access_token')||p.has('error')){disconnectTwitch('Autorización rechazada o estado incorrecto');return;}
- }
- if(twitchToken&&await validateTwitch())await checkTwitchLive();
+async function receiveOAuth(e){
+ const req=authRequest;
+ if(!req||e.origin!=='http://localhost:8798'||e.source!==req.popup||e.data?.type!=='risan-oauth-v04'||e.data.state!==req.state||req.epoch!==authEpoch)return;
+ authRequest=null;req.popup.close();
+ if(e.data.error||typeof e.data.code!=='string'||!e.data.code){twitchStatus('Autorización cancelada o rechazada');return;}
+ try{
+ const token=await twitchJson('https://id.twitch.tv/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:TWITCH_CLIENT,code:e.data.code,code_verifier:req.verifier,grant_type:'authorization_code',redirect_uri:TWITCH_REDIRECT})});
+ if(req.epoch!==authEpoch)return;
+ if(typeof token.access_token!=='string')throw Error('Sin token');
+ authEpoch++;twitchToken=token.access_token;sessionStorage.setItem('risan_twitch_v04_token',twitchToken);
+ if(await validateTwitch())await checkTwitchLive();
+ }catch(err){if(req.epoch===authEpoch)twitchStatus('No se pudo intercambiar el código OAuth: '+err.message);}
 }
+async function initTwitch(){window.addEventListener('message',receiveOAuth);if(twitchToken&&await validateTwitch())await checkTwitchLive();}
 function clipTitle(extra){const names={INCIDENT_HIGH:'Incidente importante',INCIDENT_MEDIUM:'Contacto en pista',OVERTAKE_CONFIRMED:'Adelantamiento',POSITION_LOSS_CONFIRMED:'Lucha por posición',CLOSE_BATTLE:'Lucha en pista',RACE_FINISH:'Final de carrera'};return (names[extra.event]||'Momento destacado')+' | Risan AutoClips';}
 async function createRealClip(reason,extra={},manual=false){
  if(!armed||!realArmed||!twitchToken||!twitchUser){record('Clip no enviado','Modo real no autorizado',extra);return;}
@@ -185,7 +201,7 @@ E('cal').onclick=async()=>{if(calibrating||starting)return;stop();calibrating=tr
 E('start').onclick=async()=>{if(armed||starting||calibrating)return;mode=E('mode').value;if(mode!=='telemetry'&&!profile){E('state').textContent='Calibra la voz primero';return}starting=true;E('real').disabled=true;E('connectTwitch').disabled=true;E('mic').disabled=true;E('monitor').disabled=true;E('start').disabled=true;E('mode').disabled=true;E('cal').disabled=true;try{const requested=E('real').checked,epoch=authEpoch;if(requested&&(!twitchUser||!await checkTwitchLive()))throw Error('Para clips reales conecta Twitch y empieza el directo');if(mode!=='telemetry')await audio();else{stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});ctx=null;node=null;stream=null}highlightQueue.reset();resetLane();voiceStats=null;voiceEvents=0;E('voiceStats').textContent='Máximo de prueba: —';node?.port.postMessage({type:'resetStats'});if(requested&&(epoch!==authEpoch||!twitchUser||!E('real').checked))throw Error('Autorización cancelada');armed=true;realArmed=requested;runEpoch++;E('manual').disabled=!(realArmed&&twitchLive);lastDecision=-Infinity;lastSevere=-Infinity;lastPriority=0;E('state').textContent=realArmed?'Detección REAL activa':'Simulación activa';E('stop').disabled=false;record('Inicio','Modo '+mode,{real:realArmed,threshold:+E('sens').value,calibration:profile,microphone:stream?.getAudioTracks()[0]?.label??null})}catch(e){stop();E('state').textContent=e.message}finally{starting=false}};
 E('stop').onclick=()=>{const summary=voiceStats;if(armed&&mode==='smart'&&!realArmed){if(online)evaluate();highlightQueue.flush(performance.now(),Number(E('cooldown').value)*1000,true);}stop();record('Fin','Simulación detenida',{voice_summary:summary,voice_events:voiceEvents,threshold:+E('sens').value})};
 E('sens').oninput=()=>{E('sensval').textContent=E('sens').value;save('sens',+E('sens').value);config()};E('mode').onchange=()=>save('mode',E('mode').value);E('cooldown').onchange=()=>save('cooldown',+E('cooldown').value);E('mic').onchange=()=>{if(armed||calibrating||starting)return;stop();micId=E('mic').value;save('mic',micId);profile=null;localStorage.removeItem('risan_fusion_test_voice_v03');renderCal();};E('monitor').onclick=async()=>{if(armed||calibrating||starting)return;try{await audio();E('micstate').textContent+=' · monitor activo'}catch(e){E('micstate').textContent=e.message}};
-E('download').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(armed?[...history,{time:new Date().toISOString(),mode,result:'Diagnóstico parcial',voice_summary:voiceStats,voice_events:voiceEvents,threshold:+E('sens').value}]:history,null,2)],{type:'application/json'}));a.href=u;a.download='RisanAutoClips_v0_4_RC1.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+E('download').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(armed?[...history,{time:new Date().toISOString(),mode,result:'Diagnóstico parcial',voice_summary:voiceStats,voice_events:voiceEvents,threshold:+E('sens').value}]:history,null,2)],{type:'application/json'}));a.href=u;a.download='RisanAutoClips_v0_4_RC2.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 E('duration').value=String(read('duration',30));if(!E('duration').value)E('duration').value='30';E('duration').onchange=()=>save('duration',+E('duration').value);
 E('connectTwitch').onclick=connectTwitch;E('disconnectTwitch').onclick=()=>disconnectTwitch();
 E('manual').onclick=()=>{if(armed&&realArmed&&twitchLive&&!twitchBusy)void createRealClip('Clip manual',{},true);};

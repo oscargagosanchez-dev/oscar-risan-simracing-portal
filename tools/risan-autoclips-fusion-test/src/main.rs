@@ -1,5 +1,6 @@
 use std::{io::{self, Read, Write}, net::{Ipv4Addr, TcpListener, TcpStream, SocketAddr}, time::{Duration, Instant}};
 const PAGE:&str=include_str!("index.html");
+const CALLBACK:&str=include_str!("callback.html");
 const WORKLET:&str=include_str!("voice.js");
 fn prompt(s:&str)->String{print!("{}",s);io::stdout().flush().unwrap();let mut v=String::new();io::stdin().read_line(&mut v).unwrap();v.trim().to_string()}
 fn response(s:&mut TcpStream,status:&str,typ:&str,body:&[u8]){let _=write!(s,"HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://id.twitch.tv https://api.twitch.tv; frame-ancestors 'none'\r\n\r\n",status,typ,body.len());let _=s.write_all(body);}
@@ -22,7 +23,12 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  let Ok(req)=std::str::from_utf8(&req) else{return};
  if !req.contains("\r\n\r\n"){return}
  let host=req.lines().skip(1).find_map(|l|l.split_once(':').filter(|(k,_)|k.eq_ignore_ascii_case("host")).map(|(_,v)|v.trim()));
- if host!=Some("127.0.0.1:8798"){response(&mut s,"403 Forbidden","text/plain",b"Invalid host");return}
+ if host!=Some("127.0.0.1:8798") && host!=Some("localhost:8798"){response(&mut s,"403 Forbidden","text/plain",b"Invalid host");return}
+ if host==Some("localhost:8798"){
+ let path=req.lines().next().unwrap_or("").split_whitespace().collect::<Vec<_>>();
+ if path.len()==3 && path[0]=="GET" && path[2]=="HTTP/1.1" && path[1].split('?').next()==Some("/"){response(&mut s,"200 OK","text/html; charset=utf-8",CALLBACK.as_bytes());}else{response(&mut s,"404 Not Found","text/plain",b"No encontrado");}
+ return;
+ }
  match req.lines().next().unwrap_or("").split_whitespace().collect::<Vec<_>>().as_slice(){
  ["GET","/","HTTP/1.1"]=>response(&mut s,"200 OK","text/html; charset=utf-8",PAGE.as_bytes()),
  ["GET","/voice.js","HTTP/1.1"]=>response(&mut s,"200 OK","application/javascript",WORKLET.as_bytes()),
@@ -33,7 +39,7 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION v0.4 RC1 | simulacion por defecto, Twitch opcional");
+ println!("RISAN AUTOCLIPS FUSION v0.4 RC2 | simulacion por defecto, Twitch opcional");
  let (ip,code)=match load_config("streaming"){
  Some(c)=>{println!("Configuracion recuperada. Para cambiarla, usa --config.");c},
  None=>{
