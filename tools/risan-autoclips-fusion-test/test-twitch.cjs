@@ -3,7 +3,7 @@ const h=fs.readFileSync(__dirname+'/src/index.html','utf8');
 const src=h.slice(h.indexOf('const TWITCH_CLIENT='),h.indexOf('function directDecision('));
 let records=[],calls=[],armed=true;
 const elements=new Proxy({}, {get:(o,k)=>o[k]??(o[k]={checked:false,disabled:false,value:'30',textContent:''})});
-const context={E:id=>elements[id],sessionStorage:{getItem:()=>null,setItem(){},removeItem(){}},record:(...a)=>records.push(a),performance:{now:()=>0},Date,URL,URLSearchParams,AbortSignal,starting:false,get armed(){return armed;},fetch:async(url,opt)=>{calls.push([url,opt]);return {ok:true,json:async()=>url.includes('/streams?')?{data:[{id:'live'}]}:opt.method==='POST'?{data:[{id:'test'}]}:{data:[{id:'test',url:'https://clips.twitch.tv/test',duration:30}]}}},setTimeout:f=>f()};
+const context={delayMs:()=>5000,renderHistory:()=>{},E:id=>elements[id],sessionStorage:{getItem:()=>null,setItem(){},removeItem(){}},record:(...a)=>records.push(a),performance:{now:()=>0},Date,URL,URLSearchParams,AbortSignal,starting:false,get armed(){return armed;},fetch:async(url,opt)=>{calls.push([url,opt]);return {ok:true,json:async()=>url.includes('/streams?')?{data:[{id:'live'}]}:opt.method==='POST'?{data:[{id:'test'}]}:{data:[{id:'test',url:'https://clips.twitch.tv/test',duration:30}]}}},setTimeout:f=>f()};
 vm.createContext(context);vm.runInContext(src,context);
 (async()=>{await vm.runInContext("publishDecision('CLIP SIMULADO','test',{})",context);assert.equal(calls.length,0);assert.equal(records[0][0],'CLIP SIMULADO');
 await vm.runInContext("createRealClip('test')",context);assert.equal(calls.length,0);

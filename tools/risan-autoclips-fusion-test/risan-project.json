@@ -1,7 +1,7 @@
 {
   "nombre": "Risan AutoClips Fusion Test",
-  "version": "0.4.0-rc2",
-  "estado": "OAuth PKCE localhost; pendiente prueba real",
+  "version": "0.4.0-rc3",
+  "estado": "historial persistente y ajuste de captura",
   "dependencias": [
     "core 0.1.7 sin cambios",
     "LAN compatible 0.2",
@@ -10,8 +10,7 @@
   "local": true,
   "creditos": false,
   "tareas_pendientes": [
-    "registrar redirect loopback en Twitch",
-    "validar autorización y clips reales",
-    "validar latencia de agrupación"
+    "validar sincronización y persistencia real",
+    "publicación"
   ]
 }
