@@ -2,7 +2,7 @@ use std::{io::{self, Read, Write}, net::{Ipv4Addr, TcpListener, TcpStream, Socke
 const PAGE:&str=include_str!("index.html");
 const WORKLET:&str=include_str!("voice.js");
 fn prompt(s:&str)->String{print!("{}",s);io::stdout().flush().unwrap();let mut v=String::new();io::stdin().read_line(&mut v).unwrap();v.trim().to_string()}
-fn response(s:&mut TcpStream,status:&str,typ:&str,body:&[u8]){let _=write!(s,"HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n",status,typ,body.len());let _=s.write_all(body);}
+fn response(s:&mut TcpStream,status:&str,typ:&str,body:&[u8]){let _=write!(s,"HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://id.twitch.tv https://api.twitch.tv; frame-ancestors 'none'\r\n\r\n",status,typ,body.len());let _=s.write_all(body);}
 fn fetch_lan(ip:Ipv4Addr,code:&str)->Result<Vec<u8>,String>{
  let addr=SocketAddr::from((ip,8797));let mut s=TcpStream::connect_timeout(&addr,Duration::from_millis(700)).map_err(|e|e.to_string())?;
  s.set_read_timeout(Some(Duration::from_millis(1000))).map_err(|e|e.to_string())?;
@@ -33,7 +33,7 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION TEST v0.3.2 | simulacion, no crea clips");
+ println!("RISAN AUTOCLIPS FUSION v0.4 RC1 | simulacion por defecto, Twitch opcional");
  let (ip,code)=match load_config("streaming"){
  Some(c)=>{println!("Configuracion recuperada. Para cambiarla, usa --config.");c},
  None=>{

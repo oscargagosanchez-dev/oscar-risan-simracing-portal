@@ -1,7 +1,7 @@
 {
   "nombre": "Risan AutoClips Fusion Test",
-  "version": "0.3.2",
-  "estado": "simulación experimental, prioridades y agrupación",
+  "version": "0.4.0-rc1",
+  "estado": "integración experimental Twitch, simulación por defecto",
   "dependencias": [
     "core 0.1.7 sin cambios",
     "LAN compatible 0.2",
@@ -10,7 +10,8 @@
   "local": true,
   "creditos": false,
   "tareas_pendientes": [
-    "validar voz y guardado",
-    "integrar Twitch"
+    "registrar redirect loopback en Twitch",
+    "validar autorización y clips reales",
+    "validar latencia de agrupación"
   ]
 }
