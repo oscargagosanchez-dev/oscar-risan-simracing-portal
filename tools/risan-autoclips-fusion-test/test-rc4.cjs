@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const h=fs.readFileSync(__dirname+'/src/index.html','utf8');
+const ctx=vm.createContext({});vm.runInContext(h.slice(h.indexOf('class SessionArchive'),h.indexOf('// Pure policy')),ctx);
+const gate=vm.runInContext('smartVoiceGate',ctx),sport=vm.runInContext('verifiedSport',ctx),sessions=vm.runInContext('archiveSessions',ctx);
+const t=4000, profile={p50:-30};const raw=db=>Array.from({length:26},(_,i)=>({at:500+i*100,db}));
+assert(!gate({score:97,db:-15},raw(-19),t,profile,65).accepted,'continuous loud speech');
+assert(gate({score:97,db:-10},raw(-24),t,profile,65).accepted,'clear rise during speech');
+assert(gate({score:97,db:-15},raw(-60),t,profile,65).accepted,'reaction after quiet');
+assert(!gate({score:75,db:-15},raw(-60),t,profile,65).accepted,'weak standalone reaction');
+const s={session:10,in_pits:false,driver_name:'Oscar'},e={event_type:'OVERTAKE_CONFIRMED',confidence:98,highlight_eligible:true,in_pits:false,driver_name:'Oscar',details:'P9 -> P8 | rival=R (id=48) swapped to P9 | stable=2s | preDistance=12m | lapDist=15m | session=10'};
+assert(sport(e,s));assert(!sport(e,{...s,session:1}));assert(!sport(e,{...s,in_pits:true}));assert(!sport({...e,details:e.details.replace('12m','2516m')},s));assert(!sport({...e,highlight_eligible:false},s));
+const battle={...e,event_type:'CLOSE_BATTLE',confidence:90,details:'verified_class_proximity=true | rival=R | rival_id=48 | class=Hyper | race_gap_m=8.1 | track_gap_m=8.1'};
+assert(sport(battle,s));assert(!sport({...battle,details:battle.details.replace('track_gap_m=8.1','track_gap_m=35.1')},s));assert(!sport({...battle,details:'ahead=0.1s'},s));
+const grouped=sessions([{session_id:'a',time:'2026-12-15T17:00:00Z',result:'Inicio',real:false},{session_id:'b',time:'2026-12-15T18:00:00Z',result:'Inicio',real:true},{session_id:'a',time:'2026-12-15T17:00:01Z',result:'CLIP SIMULADO'},{session_id:'a',time:'2026-12-15T17:01:00Z',result:'Fin'}]);assert.equal(grouped.length,2);assert.equal(grouped[0].id,'b');assert.equal(grouped[1].counts.simulated,1);assert.equal(grouped[1].rows.length,3);
+console.log('RC4 voice context, verified sport, archive sessions: OK');

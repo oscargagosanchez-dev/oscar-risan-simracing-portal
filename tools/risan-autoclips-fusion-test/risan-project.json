@@ -1,16 +1,11 @@
 {
-  "nombre": "Risan AutoClips Fusion Test",
-  "version": "0.4.0-rc3",
-  "estado": "historial persistente y ajuste de captura",
-  "dependencias": [
-    "core 0.1.7 sin cambios",
-    "LAN compatible 0.2",
-    "voz v4"
-  ],
+  "nombre": "Risan AutoClips Fusion",
+  "version": "0.4.0-rc4",
+  "estado": "prueba privada",
+  "ultimo_cambio": "Filtro contextual de voz, deporte confirmado, historial por sesión y diagnóstico temporal",
+  "dependencias": ["core 0.1.7 sin cambios", "LAN v0.3 sin cambios", "navegador local", "Twitch opcional"],
   "local": true,
   "creditos": false,
-  "tareas_pendientes": [
-    "validar sincronización y persistencia real",
-    "publicación"
-  ]
+  "tareas_pendientes": ["validar voz contextual en directo", "validar adelantamientos y luchas en carrera", "validar retraso adicional 5 s con clips reales", "publicación"],
+  "fecha": "2026-12-15"
 }

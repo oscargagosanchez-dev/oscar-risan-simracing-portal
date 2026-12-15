@@ -39,7 +39,7 @@ fn serve(mut s:TcpStream,ip:Ipv4Addr,code:&str){
  }
 }
 fn main(){
- println!("RISAN AUTOCLIPS FUSION v0.4 RC3 | simulacion por defecto, Twitch opcional");
+ println!("RISAN AUTOCLIPS FUSION v0.4 RC4 | simulacion por defecto, Twitch opcional");
  let (ip,code)=match load_config("streaming"){
  Some(c)=>{println!("Configuracion recuperada. Para cambiarla, usa --config.");c},
  None=>{
@@ -74,3 +74,4 @@ fn save_config(role:&str,ip:std::net::Ipv4Addr,code:&str)->std::io::Result<()>{
  std::fs::create_dir_all(&dir)?;
  std::fs::write(dir.join(format!("{}.json",role)),serde_json::json!({"ip":ip.to_string(),"code":code}).to_string())
 }
+
