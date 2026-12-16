@@ -1,11 +1,12 @@
 {
   "nombre": "Risan AutoClips Fusion",
-  "version": "0.4.0-rc4",
+  "version": "0.4.0-rc5",
   "estado": "prueba privada",
-  "ultimo_cambio": "Filtro contextual de voz, deporte confirmado, historial por sesión y diagnóstico temporal",
+  "ultimo_cambio": "Separación de envío y confirmación de Twitch, recuperación por ID sin POST, opción de voz más selectiva",
   "dependencias": ["core 0.1.7 sin cambios", "LAN v0.3 sin cambios", "navegador local", "Twitch opcional"],
   "local": true,
   "creditos": false,
-  "tareas_pendientes": ["validar voz contextual en directo", "validar adelantamientos y luchas en carrera", "validar retraso adicional 5 s con clips reales", "publicación"],
-  "fecha": "2026-12-15"
+  "tareas_pendientes": ["validar concurrencia y recuperación real", "validar voz RC5", "validar adelantamientos y luchas en carrera", "publicación"],
+  "validado": ["configuración e historial persistente", "incidentes y sincronización 30 s/retraso 5 s en RC4"],
+  "fecha": "2026-12-16"
 }
